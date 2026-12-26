@@ -37,7 +37,7 @@ function check(d) {
     id: s(v.id), name: s(v.name),
     kind: v.kind === 'car' || v.kind === 'truck' ? v.kind : v.fuels.some(f => f.type === 'gasolina' || f.type === 'etanol') ? 'car' : 'truck',
     trips: (v.trips || []).map(t => ({ id: s(t.id), from: s(t.from), to: s(t.to), date: dt(t.date), km: n(t.km), endDate: t.endKm === null ? null : dt(t.endDate), endKm: t.endKm === null ? null : n(t.endKm),
-      trailer: one(TRAILERS, t.trailer, 'outra'), empty: !!t.empty, weight: n(t.weight), freight: n(t.freight), advance: n(t.advance), note: s(t.note) })),
+      trailer: one(TRAILERS, t.trailer, 'outra'), empty: !!t.empty, weight: n(t.weight), freight: n(t.freight), advance: n(t.advance), balance: n(t.balance ?? 0), note: s(t.note) })),
     expenses: (v.expenses || []).map(x => ({ id: s(x.id), tripId: trip(x.tripId), date: dt(x.date), type: one(EXPENSES, x.type, 'outros'), value: n(x.value), note: s(x.note) })),
     km0: n(v.km0), date0: dt(v.date0),
     fuels: v.fuels.map(f => ({ id: s(f.id), date: dt(f.date), km: n(f.km), liters: pos(f.liters), price: n(f.price), total: n(f.total),
@@ -137,11 +137,11 @@ const openTrip = v => v.trips.find(t => t.endKm === null);
 const lastTrip = v => [...v.trips].sort(C.byKm).at(-1);
 const MIC = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
 const actions = (k, t) => `<div class="pair"><button class="btn" data-do="${k}">${t}</button><button class="btn alt mic" data-do="speak" data-kind="${k}" aria-label="Falar ${t.toLowerCase()}">${MIC}Falar</button></div>`;
-const tripField = (v, x) => {
+const tripField = (v, x, fixed) => {
   if (!v.trips.length) return '';
   const sel = x ? x.tripId : openTrip(v)?.id || '';
   const list = [...v.trips].sort(C.byKm).reverse().filter((t, i) => i < 20 || t.id === sel);
-  return `<label class="f">Viagem<select name="tripId"><option value="">Sem viagem</option>${list.map(t => `<option value="${esc(t.id)}" ${t.id === sel ? 'selected' : ''}>${esc(t.from)} → ${esc(t.to)}, ${dm(t.date)}</option>`).join('')}</select></label>`;
+  return `<label class="f">Viagem<select name="tripId" ${x || fixed ? 'data-set="1"' : ''}><option value="">Sem viagem</option>${list.map(t => `<option value="${esc(t.id)}" ${t.id === sel ? 'selected' : ''}>${esc(t.from)} → ${esc(t.to)}, ${dm(t.date)}</option>`).join('')}</select></label>`;
 };
 const line = (a, b, c = '') => `<div class="row"><span class="mut">${a}</span><span class="num ${c}">${b}</span></div>`;
 const money = x => (x < 0 ? '−' : '') + brl(Math.abs(x));
@@ -150,19 +150,23 @@ function tripCard(v, t) {
   return `<div class="card"><h2>${esc(t.from)} → ${esc(t.to)}</h2>
   <p class="mut sm num" style="margin-top:3px">${dm(t.date)}${open ? '' : ` a ${dm(t.endDate)}`}, ${TRAILERS[t.trailer]}, ${t.empty ? 'vazio' : t.weight ? nf(t.weight, 0, 3) + ' t' : 'carregado'}</p>
   <p class="big num ${s.left < 0 ? 'neg' : ''}" style="margin-top:10px">${money(s.left)}</p><p class="mut sm">${t.empty ? 'Custo do trecho vazio' : open ? 'Sobra até agora' : 'Sobrou'}${s.perKm !== null && !open ? `, ${money(s.perKm)} por km` : ''}</p>
-  <div class="sum">${t.empty ? '' : line('Frete', brl(t.freight))}${line('Diesel', brl(s.fuel))}${line('Despesas', brl(s.expense))}${t.advance ? line('Saldo a receber', brl(t.freight - t.advance)) : ''}${line('Rodado', nf(s.km) + ' km')}${s.kml ? line(s.approx ? 'Média aproximada' : 'Média', nf(s.kml, 2) + ' km/l') : ''}</div>
+  <div class="sum">${t.empty ? '' : line('Frete', brl(t.freight))}${line('Diesel', brl(s.fuel))}${line('Despesas', brl(s.expense))}${t.advance ? line('Saldo a receber', brl(t.freight - t.advance)) : ''}${t.balance ? line('Saldo anterior', brl(t.balance)) : ''}${t.balance || t.advance ? line(s.hand < 0 ? 'Pago do bolso' : 'Saldo da carta-frete', brl(Math.abs(s.hand))) : ''}${line('Rodado', nf(s.km) + ' km')}${s.kml ? line(s.approx ? 'Média aproximada' : 'Média', nf(s.kml, 2) + ' km/l') : ''}</div>
   ${t.note ? `<p class="mut sm" style="margin-top:8px">${esc(t.note)}</p>` : ''}
-  <div class="row" style="margin-top:6px">${open ? '<button class="link" data-do="endtrip">Encerrar viagem</button>' : '<span></span>'}<button class="link" data-do="trip" data-edit="${esc(t.id)}">Editar</button></div></div>`;
+  <div class="row" style="margin-top:6px">${open ? '<button class="link" data-do="endtrip">Encerrar viagem</button>' : `<button class="link" data-do="expense" data-trip="${esc(t.id)}">Lançar despesa</button>`}<button class="link" data-do="trip" data-edit="${esc(t.id)}">Editar</button></div></div>`;
 }
 const tripHome = v => { const t = openTrip(v); return t ? tripCard(v, t) : '<button class="btn alt" data-do="trip">Iniciar viagem</button>'; };
+let month = null;
+const shift = (m, n) => C.addMonths(m + '-01', n).slice(0, 7);
 function trips(v) {
-  const sp = C.spentIn(v, today().slice(0, 7)), left = sp.freight - sp.all, by = C.byTrailer(v), open = openTrip(v);
-  return `<div class="card"><h2>Este mês</h2><p class="big num ${left < 0 ? 'neg' : ''}" style="margin-top:8px">${money(left)}</p><p class="mut sm">Fretes iniciados no mês menos todos os gastos do mês</p>
+  const now = today().slice(0, 7), m = month || now, name = C.toDate(m + '-01').toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
+  const sp = C.spentIn(v, m), left = sp.freight - sp.all, by = C.byTrailer(v), open = openTrip(v);
+  return `<div class="card"><div class="row"><button class="link arrow" data-do="month" data-n="-1" aria-label="Mês anterior">‹</button><h2>${name[0].toUpperCase() + name.slice(1)}</h2><button class="link arrow" data-do="month" data-n="1" aria-label="Próximo mês" ${m >= now ? 'disabled' : ''}>›</button></div><p class="big num ${left < 0 ? 'neg' : ''}" style="margin-top:8px">${money(left)}</p><p class="mut sm">Fretes iniciados no mês menos todos os gastos do mês</p>
   <div class="sum">${line('Fretes', brl(sp.freight))}${line('Diesel', brl(sp.fuel))}${line('Despesas', brl(sp.expense))}${line('Manutenção', brl(sp.service))}</div></div>
   ${open ? '' : '<button class="btn" data-do="trip">Iniciar viagem</button>'}
+  <button class="btn alt" data-do="pasttrip">Lançar viagem passada</button>
   ${by.length ? `<div class="card"><h2>Média por carreta</h2><div class="sum">${by.map(b => line(`${TRAILERS[b.trailer]}, ${b.empty ? 'vazio' : 'carregado'}`, `<b>${nf(b.kml, 2)}</b> km/l`)).join('')}</div>
   <p class="mut sm" style="margin-top:10px">Só entram trechos de tanque cheio a tanque cheio rodados com a mesma carreta.</p></div>` : ''}
-  ${[...v.trips].sort(C.byKm).reverse().map(t => tripCard(v, t)).join('') || '<p class="card mut">Suas viagens aparecem aqui, com o que sobrou de cada frete.</p>'}`;
+  ${[...v.trips].filter(t => t.date.startsWith(m) || (t === open && m === now)).sort(C.byKm).reverse().map(t => tripCard(v, t)).join('') || `<p class="card mut">${v.trips.length ? 'Nenhuma viagem iniciada neste mês. Use as setas para ver os outros.' : 'Suas viagens aparecem aqui, com o que sobrou de cada frete.'}</p>`}`;
 }
 function freightCard(v) {
   const by = C.byTrailer(v), avg = C.average(C.segments(v.fuels)), k = e => C.average(by.filter(b => b.empty === e).flatMap(b => b.segs)) || avg;
@@ -338,21 +342,27 @@ const SHEETS = {
     <button class="btn del" data-do="delcar">Excluir este veículo</button></div>`);
   },
   addcar() { sheet('Novo veículo', vehicleForm()); },
-  trip(v, el) {
+  pasttrip(v, el) { SHEETS.trip(v, el, true); },
+  trip(v, el, past) {
     const t = v.trips.find(x => x.id === el.dataset.edit), open = openTrip(v), last = lastTrip(v);
-    if (!t && open) { alert(`Encerre primeiro a viagem para ${open.to}.`); return SHEETS.endtrip(v); }
+    if (!t && !past && open) { alert(`Encerre primeiro a viagem para ${open.to}.`); return SHEETS.endtrip(v); }
     calcOrder = t?.weight ? ['weight', 'freight'] : [];
     const places = [...new Set(v.trips.flatMap(x => [x.from, x.to]))], empty = !!t?.empty;
-    sheet(t ? 'Editar viagem' : 'Iniciar viagem', `<form data-form="trip">${hid(t?.id)}<datalist id="places">${places.map(p => `<option value="${esc(p)}">`).join('')}</datalist>
+    const ended = past || (!!t && t.endKm !== null), left = !t && !past && last ? C.tripStats(v, last).hand : 0;
+    sheet(t ? 'Editar viagem' : past ? 'Viagem passada' : 'Iniciar viagem', `<form data-form="trip">${hid(t?.id)}<input type="hidden" name="ended" value="${ended ? 1 : ''}">
+    ${t || past ? '' : '<button type="button" class="link" style="text-align:left" data-do="pasttrip">Já terminou? Lançar viagem passada</button>'}<datalist id="places">${places.map(p => `<option value="${esc(p)}">`).join('')}</datalist>
     <div class="seg" role="radiogroup" aria-label="Condição"><label><input type="radio" name="empty" value="" ${empty ? '' : 'checked'}>Carregado</label><label><input type="radio" name="empty" value="1" ${empty ? 'checked' : ''}>Vazio</label></div>
-    ${field('from', 'Saída', t ? t.from : last?.to || '', 'list="places" maxlength="40" autocomplete="off" placeholder="Cidade"')}${field('to', 'Destino', t?.to || '', 'list="places" maxlength="40" autocomplete="off" placeholder="Cidade"')}
-    <div class="grid">${dateField('date', 'Data da saída', t?.date || today())}${kmField('km', 'Km na saída', t?.km ?? C.currentKm(v))}</div>
-    ${t && t.endKm !== null ? `<div class="grid">${dateField('endDate', 'Data da chegada', t.endDate)}${kmField('endKm', 'Km na chegada', t.endKm)}</div>` : ''}
+    ${field('from', 'Saída', t ? t.from : past ? '' : last?.to || '', 'list="places" maxlength="40" autocomplete="off" placeholder="Cidade"')}${field('to', 'Destino', t?.to || '', 'list="places" maxlength="40" autocomplete="off" placeholder="Cidade"')}
+    <div class="grid">${dateField('date', 'Data da saída', t?.date || (past ? '' : today()))}${kmField('km', 'Km na saída', t?.km ?? (past ? null : C.currentKm(v)))}</div>
+    ${ended ? `<div class="grid">${dateField('endDate', 'Data da chegada', t?.endDate || '')}${kmField('endKm', 'Km na chegada', t?.endKm)}</div>` : ''}
     <label class="f">Carreta<select name="trailer">${Object.entries(TRAILERS).map(([k, n]) => `<option value="${k}" ${k === (t?.trailer || last?.trailer || 'ls') ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
     <div id="load" style="display:grid;gap:14px" ${empty ? 'hidden' : ''}><div class="grid">${decField('weight', 'Peso (toneladas)', t?.weight || null, 3)}${decField('perTon', 'R$ por tonelada', t?.weight ? t.freight / t.weight : null, 2)}</div>
     <div class="grid">${decField('freight', 'Valor do frete (R$)', t?.freight || null, 2)}${decField('advance', 'Adiantamento (R$)', t?.advance || null, 2)}</div>
     <p class="mut sm">Com o peso e o valor por tonelada, o frete é calculado. Se for valor fechado, preencha só o frete.</p></div>
-    ${field('note', 'Observação', t?.note || '', 'maxlength="120" autocomplete="off" placeholder="Ex.: placa da carreta, carga"')}${foot(t ? 'Salvar viagem' : 'Iniciar viagem', t)}</form>`);
+    ${decField('balance', 'Saldo anterior de carta-frete (R$)', t?.balance || null, 2)}
+    ${left > 0 ? `<button type="button" class="btn alt" data-do="usebalance" data-value="${raw(left, 2)}">Usar ${brl(left)} que sobrou da última viagem</button>` : ''}
+    <p class="mut sm">O que sobrou de fretes anteriores. Entra no dinheiro disponível, não no lucro desta viagem.</p>
+    ${field('note', 'Observação', t?.note || '', 'maxlength="120" autocomplete="off" placeholder="Ex.: placa da carreta, carga"')}${foot(t || past ? 'Salvar viagem' : 'Iniciar viagem', t)}</form>`);
   },
   endtrip(v) {
     const t = openTrip(v);
@@ -360,11 +370,11 @@ const SHEETS = {
     <p class="mut sm">Completar o tanque na saída e na chegada deixa a média da viagem exata.</p>${foot('Encerrar viagem')}</form>`);
   },
   expense(v, el) {
-    const x = v.expenses.find(x => x.id === el.dataset.edit);
+    const x = v.expenses.find(x => x.id === el.dataset.edit), at = v.trips.find(t => t.id === el.dataset.trip);
     sheet(x ? 'Editar despesa' : 'Despesa', `<form data-form="expense">${hid(x?.id)}
     <label class="f">Tipo<select name="type">${Object.entries(EXPENSES).map(([k, n]) => `<option value="${k}" ${k === x?.type ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
-    <div class="grid">${decField('value', 'Valor (R$)', x?.value, 2)}${dateField('date', 'Data', x?.date || today())}</div>
-    ${field('note', 'Observação', x?.note || '', 'maxlength="120" autocomplete="off"')}${tripField(v, x)}
+    <div class="grid">${decField('value', 'Valor (R$)', x?.value, 2)}${dateField('date', 'Data', x?.date || at?.endDate || today())}</div>
+    ${field('note', 'Observação', x?.note || '', 'maxlength="120" autocomplete="off"')}${tripField(v, x || (at && { tripId: at.id }), !!at)}
     <p class="mut sm">Pedágio coberto por vale-pedágio não entra aqui.</p>${foot('Salvar despesa', x)}</form>`);
   }
 };
@@ -403,7 +413,8 @@ const FORMS = {
     if (!d.from.trim() || !d.to.trim()) return 'Informe a saída e o destino.';
     const e = when(d); if (e) return e;
     const old = v.trips.find(t => t.id === d.id), km = C.int(d.km), empty = !!d.empty, z = x => empty ? 0 : C.money(x) || 0;
-    const weight = empty ? 0 : C.num(d.weight) || 0, freight = z(d.freight), advance = z(d.advance), ended = !!old && old.endKm !== null, endKm = ended ? C.int(d.endKm) : null;
+    const weight = empty ? 0 : C.num(d.weight) || 0, freight = z(d.freight), advance = z(d.advance), ended = !!d.ended, balance = C.money(d.balance) || 0, endKm = ended ? C.int(d.endKm) : null;
+    if (ended && isNaN(endKm)) return 'Informe o km da chegada.';
     if (!empty && !freight) return 'Informe o valor do frete, ou o peso e o valor por tonelada.';
     if (weight > 100) return 'Informe o peso em toneladas, não em quilos.';
     if (advance > freight) return 'O adiantamento não pode ser maior que o frete.';
@@ -412,9 +423,14 @@ const FORMS = {
     if (!coherent(v, d, km) || (ended && !coherent(v, { id: d.id, date: d.endDate }, endKm))) return 'Confira o km e a data.';
     const lim = endKm ?? Infinity;
     if (v.trips.some(t => t.id !== d.id && km < (t.endKm ?? Infinity) && lim > t.km)) return 'O km desta viagem cai dentro de outra viagem já registrada.';
-    put(v, 'trip', { id: d.id, from: d.from.trim(), to: d.to.trim(), date: d.date, km, endDate: ended ? d.endDate : null, endKm, trailer: d.trailer, empty, weight, freight, advance, note: d.note.trim() });
+    put(v, 'trip', { id: d.id, from: d.from.trim(), to: d.to.trim(), date: d.date, km, endDate: ended ? d.endDate : null, endKm, trailer: d.trailer, empty, weight, freight, advance, balance, note: d.note.trim() });
     /* viagem lançada depois: puxa o que já foi registrado nela e está sem viagem */
-    if (!old) { const id = v.trips.at(-1).id; v.fuels.forEach(f => { if (!f.tripId && f.km > km) f.tripId = id; }); v.expenses.forEach(x => { if (!x.tripId && x.date > d.date) x.tripId = id; }); }
+    if (!old) {
+      const id = v.trips.at(-1).id;
+      for (const f of v.fuels) if (!f.tripId && f.km > km && f.km <= lim) f.tripId = id;
+      for (const x of v.expenses) if (!x.tripId && (ended ? x.date >= d.date && x.date <= d.endDate : x.date > d.date)) x.tripId = id;
+    }
+    if (ended && !old) { tab = 'trips'; month = d.date.slice(0, 7); }
   },
   endtrip(d, v) {
     const e = when(d); if (e) return e;
@@ -422,7 +438,7 @@ const FORMS = {
     if (d.date < t.date) return 'A chegada não pode ser antes da saída.';
     if (km <= t.km) return `O km da chegada precisa ser maior que o da saída (${nf(t.km)} km).`;
     if (!coherent(v, d, km)) return 'Confira o km e a data.';
-    t.endDate = d.date; t.endKm = km; tab = 'trips';
+    t.endDate = d.date; t.endKm = km; tab = 'trips'; month = null;
   },
   expense(d, v) {
     const value = C.money(d.value);
@@ -459,6 +475,13 @@ function coherent(v, d, km) {
   return jump <= 5000 || confirm(`São ${nf(jump)} km a mais que a última leitura. O valor está certo?`);
 }
 
+/* Lançamento novo acompanha a viagem da data e do km informados, até alguém escolher outra. */
+function autoTrip(f) {
+  const s = f.elements.tripId; if (!s || s.dataset.set) return;
+  s.value = C.tripAt(car(), f.elements.date.value, C.int(f.elements.km?.value))?.id || '';
+  if (s.selectedIndex < 0) s.value = '';
+}
+
 /* Repreenche o formulário a cada trecho ditado, partindo sempre dos valores iniciais. */
 function hear(f) {
   if (f.dataset.form === 'expense') return hearExpense(f);
@@ -476,6 +499,7 @@ function hear(f) {
   if (r.date) el.date.value = r.date;
   if (r.type) el.type.value = r.type;
   if (r.full !== undefined) el.full.checked = r.full;
+  autoTrip(f);
   const got = [r.liters && `${nf(r.liters, 0, 2)} L`, r.price && `R$ ${nf(r.price, 2, 3)} por litro`, r.total && `total ${brl(r.total)}`, r.km && `${nf(r.km)} km`,
     TYPES[el.type.value].toLowerCase(), el.full.checked ? 'tanque completo' : 'parcial', r.date && dm(r.date)].filter(Boolean);
   const miss = [known.length < 2 && 'dois valores entre litros, preço e total', !r.km && 'o km'].filter(Boolean);
@@ -488,6 +512,7 @@ function hearExpense(f) {
   el.value.value = r.value ? raw(r.value, 2) : '';
   el.type.value = r.type || (text.trim() ? 'outros' : 'pedagio');
   el.date.value = r.date || today();
+  autoTrip(f);
   el.note.value = !r.type && r.value ? text.trim().slice(0, 120) : '';
   $('#heard').innerHTML = !text.trim() ? 'Os campos abaixo se preenchem enquanto você fala.'
     : `<b>Entendi:</b> ${[EXPENSES[el.type.value], r.value && brl(r.value), r.date && dm(r.date)].filter(Boolean).join(', ')}.${r.value ? ' Confira e salve.' : '<br><b>Falta:</b> o valor.'}${r.many ? '<br>Ouvi mais de um valor. Lance uma despesa por vez.' : ''}`;
@@ -513,10 +538,12 @@ function csv(v) {
   const rows = [...v.fuels.map(f => [f.date, 'Abastecimento', TYPES[f.type], f.km, n(f.liters, 3), n(f.price, 3), n(f.total, 2), f.full ? 'sim' : 'não', seg[f.id] ? n(seg[f.id], 2) : '', '', tr(f.tripId)]),
     ...v.services.map(s => [s.date, 'Serviço', q(s.name), s.km, '', '', n(s.cost, 2), '', '', q(s.note), '']),
     ...v.expenses.map(x => [x.date, 'Despesa', EXPENSES[x.type], '', '', '', n(x.value, 2), '', '', q(x.note), tr(x.tripId)]),
-    ...v.trips.map(t => [t.date, 'Frete (receita)', q(`${TRAILERS[t.trailer]}, ${t.empty ? 'vazio' : t.weight ? nf(t.weight, 0, 3) + ' t' : 'carregado'}`), t.km, '', '', n(t.freight, 2), '', '', q(t.note), tr(t.id)])].sort((a, b) => a[0] < b[0] ? -1 : 1);
+    ...v.trips.map(t => [t.date, 'Frete (receita)', q(`${TRAILERS[t.trailer]}, ${t.empty ? 'vazio' : t.weight ? nf(t.weight, 0, 3) + ' t' : 'carregado'}${t.balance ? ', saldo anterior ' + n(t.balance, 2) : ''}`), t.km, '', '', n(t.freight, 2), '', '', q(t.note), tr(t.id)])].sort((a, b) => a[0] < b[0] ? -1 : 1);
   return '\ufeff' + [['Data', 'Tipo', 'Descrição', 'Km', 'Litros', 'Preço por litro', 'Valor', 'Tanque cheio', 'Km/l', 'Observação', 'Viagem'], ...rows].map(r => r.join(';')).join('\r\n');
 }
 const ACTIONS = {
+  month(v, el) { const m = shift(month || today().slice(0, 7), Number(el.dataset.n)); month = m >= today().slice(0, 7) ? null : m; render(); },
+  usebalance(v, el) { $('#sheet form').elements.balance.value = el.dataset.value; el.remove(); },
   close() { $('#sheet').close(); },
   switch(v, el) { db.active = el.dataset.id; pick = null; save(); $('#sheet').close(); render(); },
   remove() {
@@ -551,7 +578,7 @@ let tt;
 function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('on'), 2200); }
 document.addEventListener('click', e => {
   const t = e.target.closest('[data-tab]');
-  if (t) { tab = t.dataset.tab; calcOrder = []; render(); scrollTo(0, 0); return; }
+  if (t) { tab = t.dataset.tab; calcOrder = []; month = null; render(); scrollTo(0, 0); return; }
   const b = e.target.closest('[data-do]');
   if (b) { (SHEETS[b.dataset.do] || ACTIONS[b.dataset.do])(car(), b); return; }
   const svg = e.target.closest('svg.chart');
@@ -582,6 +609,8 @@ document.addEventListener('input', e => {
   }
   if (f.dataset.form === 'trip' && n === 'empty') $('#load').hidden = !!e.target.value;
   if (n === 'say') return hear(f);
+  if (n === 'tripId') e.target.dataset.set = '1';
+  if ((n === 'date' || n === 'km') && f.elements.tripId) autoTrip(f);
   /* total = preço x quantidade: os dois últimos campos editados calculam o terceiro */
   const tri = f.dataset.form === 'fuel' ? ['total', 'price', 'liters'] : f.dataset.form === 'trip' || f.id === 'freight' ? ['freight', 'perTon', 'weight'] : [];
   if (tri.includes(n)) {

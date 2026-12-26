@@ -126,8 +126,16 @@
       if (o < s.km * .9) approx = true;
     }
     const left = t.freight - fuel - expense, ok = km > 0 && covered >= km * .7;
-    return { km, fuel, expense, spent: fuel + expense, left, perKm: km > 0 ? left / km : null,
+    /* saldo anterior já foi receita de outro frete: entra no dinheiro disponível, não no resultado */
+    return { km, fuel, expense, spent: fuel + expense, hand: t.balance + t.advance - fuel - expense, left, perKm: km > 0 ? left / km : null,
       kml: ok ? covered / liters : null, approx: approx || covered < km * .9 };
+  }
+
+  /* Viagem a que um lançamento pertence: pelo km, se houver; senão pela data. */
+  function tripAt(v, date, km) {
+    const list = [...v.trips].sort(byKm).reverse();
+    return (km > 0 ? list.find(t => km > t.km && km <= (t.endKm ?? Infinity) && date >= t.date) : null)
+      || (km > 0 ? null : list.find(t => date >= t.date && (t.endDate === null || date <= t.endDate))) || null;
   }
 
   /* Média por composição: só entram trechos rodados quase por inteiro (90%) com a mesma carreta e condição. */
@@ -155,6 +163,6 @@
   }
 
   const api = { toDate, iso, daysBetween, addDays, addMonths, num, money, int, byKm, segments, average, costPerKm,
-    currentKm, kmPerDay, conflict, lastDone, itemStatus, spentIn, tripStats, byTrailer, freight, flex };
+    currentKm, kmPerDay, conflict, lastDone, itemStatus, spentIn, tripStats, tripAt, byTrailer, freight, flex };
   if (typeof module !== 'undefined') module.exports = api; else root.Calc = api;
 })(this);
