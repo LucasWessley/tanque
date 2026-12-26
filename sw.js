@@ -1,8 +1,8 @@
 /* Ao alterar qualquer arquivo do app, incremente VERSION. */
-const VERSION = '2';
+const VERSION = '3';
 const PREFIX = 'tanque-';
 const CACHE = PREFIX + VERSION;
-const FILES = ['./', 'index.html', 'style.css', 'calc.js', 'voz.js', 'app.js', 'manifest.webmanifest',
+const FILES = ['./', 'index.html', 'style.css', 'tema.js', 'calc.js', 'voz.js', 'app.js', 'manifest.webmanifest',
   'icon-180.png', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', e => e.waitUntil(

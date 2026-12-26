@@ -253,6 +253,8 @@ const SHEETS = {
     sheet('Ajustes', `<form data-form="rename">${field('name', 'Nome do veículo', v.name, 'maxlength="40" autocomplete="off"')}<p class="err" role="alert"></p><button class="btn alt">Salvar nome</button></form>
     ${db.vehicles.length > 1 ? `<h2 style="margin-top:22px">Trocar de veículo</h2>${db.vehicles.map(x => `<button class="btn alt" style="margin-top:8px" data-do="switch" data-id="${esc(x.id)}">${esc(x.name)}${x.id === v.id ? ' (atual)' : ''}</button>`).join('')}` : ''}
     <button class="btn alt" style="margin-top:8px" data-do="addcar">Adicionar veículo</button>
+    <h2 style="margin:22px 0 10px">Tema</h2><div class="seg" role="radiogroup" aria-label="Tema">${[['auto', 'Automático'], ['claro', 'Claro'], ['escuro', 'Escuro']].map(([k, t]) => `<label><input type="radio" name="tema" value="${k}" ${k === Tema.get() ? 'checked' : ''}>${t}</label>`).join('')}</div>
+    <p class="mut sm" style="margin-top:6px">Automático acompanha o tema do iPhone.</p>
     <h2 style="margin-top:22px">Seus dados</h2><p class="mut sm" style="margin:4px 0 10px">${db.backupAt ? `Último backup em ${dm(db.backupAt)}.` : 'Nenhum backup feito.'} Salve o arquivo em Arquivos ou no iCloud Drive.</p>
     <div style="display:grid;gap:8px"><button class="btn" data-do="backup">Fazer backup</button><button class="btn alt" data-do="restore">Restaurar backup</button><button class="btn alt" data-do="csv">Exportar planilha (CSV)</button>
     <button class="btn del" data-do="delcar">Excluir este veículo</button></div>`);
@@ -416,6 +418,7 @@ document.addEventListener('submit', e => {
   render(); toast('Salvo');
 });
 document.addEventListener('input', e => {
+  if (e.target.name === 'tema') return Tema.set(e.target.value);
   const f = e.target.form; if (!f) return;
   if (f.id === 'flex' || f.id === 'trip') return runCalc();
   const n = e.target.name;
