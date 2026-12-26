@@ -70,7 +70,8 @@ const installNote = () => isIOS && !standalone ? `<div class="note"><b>${car() ?
 
 function welcome() {
   return `${installNote()}<div class="card"><p class="big">Cadastre seu veículo</p>
-  <p class="mut" style="margin:8px 0 18px">Tudo fica gravado só neste aparelho e funciona sem internet.</p>${vehicleForm()}</div>`;
+  <p class="mut" style="margin:8px 0 18px">Tudo fica gravado só neste aparelho e funciona sem internet.</p>${vehicleForm()}</div>
+  <div class="card"><h2>Já usava o Tanque?</h2><p class="mut sm" style="margin:4px 0 12px">Recupere tudo pelo arquivo de backup, sem cadastrar de novo.</p><button class="btn alt" data-do="restore">Restaurar backup</button></div>`;
 }
 function vehicleForm() {
   return `<form data-form="vehicle">
@@ -105,7 +106,8 @@ function home(v) {
   <div class="grid"><div class="card stat"><span class="mut sm">Combustível por km</span><b class="num">${cpk ? brl(cpk) : '–'}</b></div>
   <div class="card stat"><span class="mut sm">Gasto no mês</span><b class="num">${brl(sp.fuel + sp.service)}</b></div></div>
   ${segs.length > 1 ? chart(segs.slice(-12), avg) : ''}
-  ${needBackup ? `<div class="note">${db.backupAt ? `Último backup em ${dm(db.backupAt)}.` : 'Você ainda não fez backup.'} Se o app for apagado, os dados vão junto. <button class="link" data-do="backup">Fazer backup</button></div>` : ''}`;
+  ${needBackup ? `<div class="note">${db.backupAt ? `Último backup em ${dm(db.backupAt)}.` : 'Você ainda não fez backup.'} Se o app for apagado, os dados vão junto. <button class="link" data-do="backup">Fazer backup</button></div>` : ''}
+  <button class="btn alt" data-do="restore">Restaurar backup</button>`;
 }
 
 function itemCard(i, s) {

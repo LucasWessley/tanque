@@ -1,5 +1,5 @@
 /* Ao alterar qualquer arquivo do app, incremente VERSION. */
-const VERSION = '3';
+const VERSION = '4';
 const PREFIX = 'tanque-';
 const CACHE = PREFIX + VERSION;
 const FILES = ['./', 'index.html', 'style.css', 'tema.js', 'calc.js', 'voz.js', 'app.js', 'manifest.webmanifest',
