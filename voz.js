@@ -53,9 +53,12 @@
     ['price', /(?:^| )(?:litro|preço)(?= |$)/g],
     ['total', /(?:^| )(?:total|todo|tudo|deu)(?= |$)/g]];
 
-  function parse(text, today) {
-    let s = digits(text);
-    const r = {};
+  /* Tira nomes com número ("S10", "Arla 32") antes de procurar valores. */
+  const names = t => t.toLowerCase().replace(/arla[ -]*(32|trinta e dois)/g, 'arla')
+    .replace(/diesel (?:s|esse|ésse)[ -]?(10|dez|500|quinhentos)(?![\d.,])/g, (_, n) => /^(10|dez)$/.test(n) ? 'dieselsdez' : 'dieselsquinhentos')
+    .replace(/(^|\s)s[ -]?(10|dez|500|quinhentos)(?![\d.,])/g, (_, a, n) => a + (/^(10|dez)$/.test(n) ? 'dieselsdez' : 'dieselsquinhentos'));
+
+  function when(s, today, r) {
     if (/(^| )anteontem( |$)/.test(s)) r.date = C.addDays(today, -2);
     else if (/(^| )ontem( |$)/.test(s)) r.date = C.addDays(today, -1);
     /* "dia 12": o mais recente que não seja futuro */
@@ -63,8 +66,31 @@
       for (let i = 0; i < 62; i++) { const x = C.addDays(today, -i); if (Number(x.slice(8)) === Number(d)) { r.date = x; break; } }
       return a;
     });
+    return s;
+  }
+
+  const KINDS = [['pedagio', /ped[áa]gio/], ['arla', /arla/], ['comida', /almo[çc]|jant|caf[ée]|comida|marmita|refei[çc]|lanche|aliment/],
+    ['chapa', /chapa|descarga/], ['borracharia', /borrach|pneu|remendo/], ['patio', /estaciona|p[áa]tio|pernoite/],
+    ['comissao', /comiss|agenci/], ['lavagem', /lava/]];
+  function expense(text, today) {
+    const r = {}, s = when(digits(names(text)), today, r), ns = [];
+    for (const m of s.matchAll(/\d+(?:[.,]\d+)*/g)) {
+      const post = s.slice(m.index + m[0].length);
+      if (/^ ?(?:litros?|l|km|kms|quil[ôo]metros?|eixos?|pra[çc]as?|dias?)(?= |$)/.test(post)) continue;
+      ns.push({ n: C.money(m[0]), money: /r\$ ?$/.test(s.slice(0, m.index)) || /^ ?(?:reais|real)(?= |$)/.test(post) });
+    }
+    const v = ns.find(x => x.money && x.n > 0) || ns.find(x => x.n > 0);
+    if (v) r.value = v.n;
+    r.many = ns.length > 1;
+    const k = KINDS.find(([, re]) => re.test(s));
+    if (k) r.type = k[0];
+    return r;
+  }
+
+  function parse(text, today) {
+    const r = {}, s = when(digits(names(text)), today, r);
     const loose = []; let end = 0;
-    const set = (k, raw) => { if (!(k in r)) r[k] = k === 'km' ? C.int(raw) : C.num(raw); };
+    const set = (k, raw) => { if (!(k in r)) r[k] = k === 'km' ? C.int(raw) : k === 'total' ? C.money(raw) : C.num(raw); };
     for (const m of s.matchAll(/\d+(?:[.,]\d+)*/g)) {
       const pre = s.slice(end, m.index), post = s.slice(m.index + m[0].length); end = m.index + m[0].length;
       const a = AFTER.find(([, re]) => re.test(post));
@@ -76,7 +102,7 @@
       if (best) set(best, m[0]); else loose.push({ raw: m[0], money: money || /(paguei|gastei|custou|foi)( |$)/.test(pre) });
     }
     for (const { raw, money } of loose) {
-      const n = C.num(raw);
+      const n = money ? C.money(raw) : C.num(raw);
       if (money) set(n < 20 ? 'price' : 'total', raw);
       else if (C.int(raw) >= 1000 && !raw.includes(',') && !('km' in r)) set('km', raw);
       else if (n < 20 && /[.,]/.test(raw)) set('price', raw);
@@ -84,10 +110,10 @@
     /* ditado sem vírgula: 589 -> 5,89 */
     if (r.price >= 100) r.price = r.price / (r.price >= 1000 ? 1000 : 100);
     for (const k of ['km', 'liters', 'price', 'total']) if (k in r && !(r[k] > 0)) delete r[k];
-    if (/diesel|d[ií]sel/.test(s)) r.type = 'diesel'; else if (/etanol|[áa]lcool/.test(s)) r.type = 'etanol'; else if (/gasolina/.test(s)) r.type = 'gasolina';
+    if (/dieselsdez/.test(s)) r.type = 's10'; else if (/dieselsquinhentos/.test(s)) r.type = 's500'; else if (/diesel|d[ií]sel/.test(s)) r.type = 'diesel'; else if (/etanol|[áa]lcool/.test(s)) r.type = 'etanol'; else if (/gasolina/.test(s)) r.type = 'gasolina';
     if (/(não|nao|sem) (completei|enchi|completar|encher|completou|encheu)|parcial/.test(s)) r.full = false;
     else if (/completei|completou|enchi|encheu|tanque cheio/.test(s)) r.full = true;
     return r;
   }
-  if (typeof module !== 'undefined') module.exports = { parse, digits }; else root.Voz = { parse };
+  if (typeof module !== 'undefined') module.exports = { parse, expense, digits }; else root.Voz = { parse, expense };
 })(typeof window === 'undefined' ? globalThis : window);
