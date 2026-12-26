@@ -100,6 +100,7 @@ function home(v) {
     <p class="${last ? '' : 'mut'}">${last ? `Último tanque: <b class="num">${nf(last.kml, 1)} km/l</b>${segs.length > 1 ? ` <span class="mut">(${last.kml >= avg ? '+' : '−'}${nf(Math.abs(last.kml / avg - 1) * 100)}% da média)</span>` : ''}` : hint}</p>
     <div class="row" style="margin-top:14px">${odometer(C.currentKm(v))}<button class="link" data-do="odo">Atualizar</button></div></div>
   <button class="btn" data-do="fuel">Registrar abastecimento</button>
+  <button class="btn alt mic" data-do="speak"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>Falar abastecimento</button>
   ${oil ? itemCard(oil.i, oil.s) : ''}${rest.map(a => itemCard(a.i, a.s)).join('')}
   <div class="grid"><div class="card stat"><span class="mut sm">Combustível por km</span><b class="num">${cpk ? brl(cpk) : '–'}</b></div>
   <div class="card stat"><span class="mut sm">Gasto no mês</span><b class="num">${brl(sp.fuel + sp.service)}</b></div></div>
@@ -208,6 +209,13 @@ const near = v => `<span class="mut sm">Última leitura: ${nf(C.currentKm(v))} k
 
 let calcOrder = [];
 const SHEETS = {
+  /* O ditado é o do teclado do iOS: o reconhecimento de voz do navegador não é confiável em app instalado. */
+  speak(v, el) {
+    SHEETS.fuel(v, el);
+    $('#sheet h2').textContent = 'Falar abastecimento';
+    $('#sheet form').insertAdjacentHTML('afterbegin', `<label class="f">Toque no microfone do teclado e fale<textarea name="say" id="say" rows="3" placeholder="Ex.: abasteci 200 litros de diesel, paguei 6,19 por litro, o veículo está com 45.230 km, não completei"></textarea></label><p class="heard" id="heard" aria-live="polite">Os campos abaixo se preenchem enquanto você fala.</p>`);
+    $('#say').focus();
+  },
   fuel(v, el) {
     const f = v.fuels.find(x => x.id === el.dataset.edit), type = f?.type || [...v.fuels].sort(C.byKm).at(-1)?.type || 'gasolina';
     calcOrder = f ? ['liters', 'price'] : [];
@@ -310,6 +318,29 @@ function coherent(v, d, km) {
   return jump <= 5000 || confirm(`São ${nf(jump)} km a mais que a última leitura. O valor está certo?`);
 }
 
+/* Repreenche o formulário a cada trecho ditado, partindo sempre dos valores iniciais. */
+function hear(f) {
+  const text = f.elements.say.value, r = Voz.parse(text, today()), el = f.elements, dec = { total: 2, price: 3, liters: 3 };
+  for (const k of ['date', 'km', 'total', 'price', 'liters']) el[k].value = el[k].defaultValue;
+  for (const x of [el.full, ...el.type]) x.checked = x.defaultChecked;
+  const known = Object.keys(dec).filter(k => r[k]);
+  if (known.length === 2) {
+    const k = Object.keys(dec).find(k => !r[k]);
+    r[k] = k === 'total' ? r.liters * r.price : k === 'price' ? r.total / r.liters : r.total / r.price;
+  }
+  calcOrder = known.slice(-2);
+  for (const k in dec) if (r[k]) el[k].value = raw(r[k], dec[k]);
+  if (r.km) el.km.value = r.km;
+  if (r.date) el.date.value = r.date;
+  if (r.type) el.type.value = r.type;
+  if (r.full !== undefined) el.full.checked = r.full;
+  const got = [r.liters && `${nf(r.liters, 0, 2)} L`, r.price && `R$ ${nf(r.price, 2, 3)} por litro`, r.total && `total ${brl(r.total)}`, r.km && `${nf(r.km)} km`,
+    TYPES[el.type.value].toLowerCase(), el.full.checked ? 'tanque completo' : 'parcial', r.date && dm(r.date)].filter(Boolean);
+  const miss = [known.length < 2 && 'dois valores entre litros, preço e total', !r.km && 'o km'].filter(Boolean);
+  $('#heard').innerHTML = !text.trim() ? 'Os campos abaixo se preenchem enquanto você fala.'
+    : `<b>Entendi:</b> ${got.join(', ')}.${miss.length ? `<br><b>Falta:</b> ${miss.join(' e ')}.` : ' Confira e salve.'}`;
+}
+
 /* ---------- backup ---------- */
 async function send(name, type, text) {
   const file = new File([text], name, { type });
@@ -388,6 +419,7 @@ document.addEventListener('input', e => {
   const f = e.target.form; if (!f) return;
   if (f.id === 'flex' || f.id === 'trip') return runCalc();
   const n = e.target.name;
+  if (n === 'say') return hear(f);
   if (f.dataset.form === 'fuel' && ['total', 'price', 'liters'].includes(n)) {
     calcOrder = [...calcOrder.filter(x => x !== n), n].slice(-2);
     if (calcOrder.length < 2) return;
