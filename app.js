@@ -121,11 +121,11 @@ function home(v) {
   <div class="card"><p class="mut">Média geral</p>
     <p class="hero num" style="margin:6px 0 10px">${avg ? kl(avg) : '–'}<small>km/l</small></p>
     <p class="${last ? '' : 'mut'}">${last ? `Último tanque: <b class="num">${kl(last.kml)} km/l</b>${segs.length > 1 ? ` <span class="mut">(${last.kml >= avg ? '+' : '−'}${nf(Math.abs(last.kml / avg - 1) * 100)}% da média)</span>` : ''}` : hint}</p>
-    <div class="row" style="margin-top:14px">${odometer(C.currentKm(v))}<button class="link" data-do="odo">Atualizar</button></div></div>
+    <div class="row wrap" style="margin-top:14px">${odometer(C.currentKm(v))}<button class="link" data-do="odo">Atualizar</button></div></div>
   ${truck(v) ? '' : `<button class="btn" data-do="fuel">Registrar abastecimento</button>
   <button class="btn alt mic" data-do="speak"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>Falar abastecimento</button>`}
   ${oil ? itemCard(oil.i, oil.s) : ''}${rest.map(a => itemCard(a.i, a.s)).join('')}
-  <div class="grid"><div class="card stat"><span class="mut sm">${truck(v) ? 'Diesel' : 'Combustível'} por km</span><b class="num">${cpk ? brl(cpk) : '–'}</b></div>
+  <div class="stats"><div class="card stat"><span class="mut sm">${truck(v) ? 'Diesel' : 'Combustível'} por km</span><b class="num">${cpk ? brl(cpk) : '–'}</b></div>
   <div class="card stat"><span class="mut sm">Gasto no mês</span><b class="num">${brl(sp.all)}</b></div></div>
   ${segs.length > 1 ? chart(segs.slice(-12), avg) : ''}
   ${needBackup ? `<div class="note">${db.backupAt ? `Último backup em ${dm(db.backupAt)}.` : 'Você ainda não fez backup.'} Se o app for apagado, os dados vão junto. <button class="link" data-do="backup">Fazer backup</button></div>` : ''}
@@ -143,7 +143,7 @@ const tripField = (v, x, fixed) => {
   const list = [...v.trips].sort(C.byKm).reverse().filter((t, i) => i < 20 || t.id === sel);
   return `<label class="f">Viagem<select name="tripId" ${x || fixed ? 'data-set="1"' : ''}><option value="">Sem viagem</option>${list.map(t => `<option value="${esc(t.id)}" ${t.id === sel ? 'selected' : ''}>${esc(t.from)} → ${esc(t.to)}, ${dm(t.date)}</option>`).join('')}</select></label>`;
 };
-const line = (a, b, c = '') => `<div class="row"><span class="mut">${a}</span><span class="num ${c}">${b}</span></div>`;
+const line = (a, b, c = '') => `<div class="row wrap"><span class="mut">${a}</span><span class="num ${c}">${b}</span></div>`;
 const money = x => (x < 0 ? '−' : '') + brl(Math.abs(x));
 function tripCard(v, t) {
   const s = C.tripStats(v, t), open = t.endKm === null;
@@ -304,7 +304,7 @@ const SHEETS = {
     sheet(f ? 'Editar abastecimento' : 'Abastecimento', `<form data-form="fuel">${hid(f?.id)}
     <div class="grid">${dateField('date', 'Data', f?.date || today())}${kmField('km', 'Km no hodômetro', f?.km)}</div>${near(v)}
     <div class="seg" role="radiogroup" aria-label="Combustível">${types.map(t => `<label><input type="radio" name="type" value="${t}" ${t === type ? 'checked' : ''}>${TYPES[t]}</label>`).join('')}</div>
-    <div class="three">${decField('total', 'Total (R$)', f?.total, 2)}${decField('price', 'R$ por litro', f?.price, 3)}${decField('liters', 'Litros', f?.liters, 3)}</div>
+    <div class="grid lead">${decField('total', 'Total (R$)', f?.total, 2)}${decField('price', 'R$ por litro', f?.price, 3)}${decField('liters', 'Litros', f?.liters, 3)}</div>
     <p class="mut sm">Preencha dois; o terceiro é calculado.</p>
     <label class="chk"><input type="checkbox" name="full" ${!f || f.full ? 'checked' : ''}><span>Completei o tanque</span></label>
     <label class="chk"><input type="checkbox" name="gap" ${f?.gap ? 'checked' : ''}><span>Deixei de registrar algum abastecimento antes deste</span></label>
